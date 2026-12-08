@@ -32,8 +32,8 @@ android {
         applicationId = "com.mgnkick.wifisonar"
         minSdk = 26
         targetSdk = 34
-        versionCode = 127
-        versionName = "1.0.1"
+        versionCode = 128
+        versionName = "1.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
