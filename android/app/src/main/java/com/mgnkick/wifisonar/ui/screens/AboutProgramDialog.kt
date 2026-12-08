@@ -105,7 +105,7 @@ fun AboutProgramDialog(onDismiss: () -> Unit) {
     )
 }
 
-private const val PROJECT_URL = "https://179.253.79.218/#about"
+private const val PROJECT_URL = "https://wifisonar.ru/#about"
 private const val TELEGRAM_URL = "https://t.me/mgnkick"
 private const val TELEGRAM_CHANNEL_URL = "https://t.me/wifisonar"
 private const val CARD_NUMBER = "5336 6903 0435 1846"
