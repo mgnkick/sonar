@@ -2,13 +2,19 @@ name: RuStore — Audit moderation queue
 
 on:
   workflow_dispatch:
+    inputs:
+      packages:
+        description: "Package IDs separated by commas"
+        required: true
+        default: "com.mgnkick.wifisonar"
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   audit:
-    name: List all apps and versions in moderation
+    name: Check moderation status by package ID
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,10 +32,11 @@ jobs:
           sudo update-ca-certificates
           python3 -m pip install --disable-pip-version-check cryptography
 
-      - name: Authenticate and audit all applications
+      - name: Authenticate and check versions
         env:
           RUSTORE_KEY_ID: ${{ secrets.RUSTORE_KEY_ID }}
           RUSTORE_PRIVATE_KEY: ${{ secrets.RUSTORE_PRIVATE_KEY }}
+          PACKAGES: ${{ inputs.packages }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -43,7 +50,7 @@ jobs:
           )
           timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds")
           signature = private_key.sign((key_id + timestamp).encode(), padding.PKCS1v15(), hashes.SHA512())
-          auth_payload = {
+          payload = {
               "keyId": key_id,
               "timestamp": timestamp,
               "signature": base64.b64encode(signature).decode("ascii"),
@@ -61,88 +68,84 @@ jobs:
                       result = json.loads(response.read().decode("utf-8"))
               except urllib.error.HTTPError as error:
                   detail = error.read().decode("utf-8", errors="replace")
-                  raise RuntimeError(f"HTTP {error.code} for {url}: {detail[:1200]}")
+                  raise RuntimeError(f"HTTP {error.code}: {detail[:1000]}")
               if not isinstance(result, dict) or result.get("code") != "OK":
-                  raise RuntimeError(f"RuStore API error for {url}: {json.dumps(result, ensure_ascii=False)[:1200]}")
+                  raise RuntimeError(json.dumps(result, ensure_ascii=False)[:1000])
               return result
 
           auth = request_json(
               "https://public-api-m.rustore.ru/public/auth/",
               method="POST",
-              payload=auth_payload,
+              payload=payload,
           )
           token = auth.get("body", {}).get("jwe")
           if not token:
               raise RuntimeError("RuStore authorization response did not contain body.jwe")
-          print("Authenticated with RuStore Public API.")
+          print("RuStore API authorization: OK")
 
-          # Fetch every app owned by this API key, following continuationToken.
-          apps = []
-          continuation = None
-          while True:
-              params = {"pagination": "true", "pageSize": "1000"}
-              if continuation:
-                  params["continuationToken"] = continuation
-              url = "https://public-api-m.rustore.ru/public/v1/application?" + urllib.parse.urlencode(params)
-              body = request_json(url, token).get("body") or {}
-              apps.extend(body.get("content") or [])
-              continuation = body.get("continuationToken")
-              if not continuation:
-                  break
+          packages = list(dict.fromkeys(
+              item.strip() for item in os.environ["PACKAGES"].split(",") if item.strip()
+          ))
+          if not packages:
+              raise RuntimeError("No package IDs supplied")
 
-          print(f"\\nFound applications: {len(apps)}")
-          in_queue = []
-          checked = 0
           queue_statuses = {"TAKEN_FOR_MODERATION", "MODERATION", "AUTO_CHECK"}
-          for app in apps:
-              package = app.get("packageName")
-              if not package:
-                  print(f"SKIP app without packageName: {app.get('appName', '(unnamed)')}")
-                  continue
+          checked = 0
+          queued = []
+          inaccessible = []
+          for package in packages:
+              print(f"\\n=== {package} ===")
               page = 0
-              while True:
-                  params = {"filterTestingType": "ALL", "page": str(page), "size": "100"}
-                  url = (
-                      "https://public-api-m.rustore.ru/public/v1/application/"
-                      + urllib.parse.quote(package, safe="")
-                      + "/version?"
-                      + urllib.parse.urlencode(params)
-                  )
-                  body = request_json(url, token).get("body") or {}
-                  versions = body.get("content") or []
-                  for version in versions:
-                      checked += 1
-                      status = version.get("versionStatus", "UNKNOWN")
-                      record = {
-                          "app": app.get("appName"),
-                          "package": package,
-                          "version": version.get("versionName"),
-                          "versionCode": version.get("versionCode"),
-                          "status": status,
-                          "versionId": version.get("versionId"),
-                          "sendDateForModer": version.get("sendDateForModer"),
+              try:
+                  while True:
+                      params = {
+                          "filterTestingType": "ALL",
+                          "page": str(page),
+                          "size": "100",
                       }
-                      if status in queue_statuses:
-                          in_queue.append(record)
-                      print(
-                          f"{'[QUEUE]' if status in queue_statuses else '[     ]'} "
-                          f"{record['app']} | {package} | "
-                          f"{record['version'] or '?'} ({record['versionCode'] or '?'}) | {status}"
-                          + (f" | sent={record['sendDateForModer']}" if record["sendDateForModer"] else "")
+                      url = (
+                          "https://public-api-m.rustore.ru/public/v1/application/"
+                          + urllib.parse.quote(package, safe="")
+                          + "/version?"
+                          + urllib.parse.urlencode(params)
                       )
-                  total_pages = body.get("totalPages", 1)
-                  page += 1
-                  if page >= total_pages:
-                      break
+                      body = request_json(url, token).get("body") or {}
+                      versions = body.get("content") or []
+                      for version in versions:
+                          checked += 1
+                          status = version.get("versionStatus", "UNKNOWN")
+                          record = {
+                              "package": package,
+                              "app": version.get("appName"),
+                              "version": version.get("versionName"),
+                              "versionCode": version.get("versionCode"),
+                              "status": status,
+                              "versionId": version.get("versionId"),
+                              "sendDateForModer": version.get("sendDateForModer"),
+                          }
+                          if status in queue_statuses:
+                              queued.append(record)
+                          print(
+                              f"{'[QUEUE]' if status in queue_statuses else '[     ]'} "
+                              f"{record['app'] or package} | {record['version'] or '?'} "
+                              f"({record['versionCode'] or '?'}) | {status}"
+                              + (f" | sent={record['sendDateForModer']}" if record["sendDateForModer"] else "")
+                          )
+                      page += 1
+                      if page >= body.get("totalPages", 1):
+                          break
+              except Exception as error:
+                  inaccessible.append((package, str(error)))
+                  print(f"[NO ACCESS / ERROR] {package}: {error}")
 
-          print("\\n========== MODERATION QUEUE SUMMARY ==========")
-          print(f"Applications scanned: {len(apps)}")
-          print(f"Versions scanned: {checked}")
-          print(f"Versions in moderation/automatic check: {len(in_queue)}")
-          if in_queue:
-              for item in in_queue:
-                  print(json.dumps(item, ensure_ascii=False))
-          else:
-              print("No versions currently report TAKEN_FOR_MODERATION, MODERATION or AUTO_CHECK.")
-          print("Note: RuStore's 429 limit response remains authoritative; this report shows API-visible version statuses.")
+          print("\\n========== SUMMARY ==========")
+          print(f"Packages requested: {len(packages)}")
+          print(f"Versions checked: {checked}")
+          print(f"Versions in moderation/automatic check: {len(queued)}")
+          for item in queued:
+              print("QUEUE ITEM: " + json.dumps(item, ensure_ascii=False))
+          for package, error in inaccessible:
+              print(f"UNAVAILABLE: {package} — {error}")
+          if checked == 0:
+              raise SystemExit("No version records were accessible. Check package IDs and API-key permissions.")
           PY
