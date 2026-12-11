@@ -79,9 +79,9 @@ jobs:
           python3 - <<'PY'
           import pathlib, re, os
           gradle = pathlib.Path("android/app/build.gradle.kts").read_text(encoding="utf-8")
-          package = re.search(r'applicationId\\s*=\\s*"([^"]+)"', gradle)
-          version_name = re.search(r'versionName\\s*=\\s*"([^"]+)"', gradle)
-          version_code = re.search(r'versionCode\\s*=\\s*(\\d+)', gradle)
+          package = re.search(r'applicationId\s*=\s*"([^"]+)"', gradle)
+          version_name = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)
+          version_code = re.search(r'versionCode\s*=\s*(\d+)', gradle)
           if not all((package, version_name, version_code)):
               raise SystemExit("Cannot read applicationId/versionName/versionCode from Gradle")
           values = {
@@ -91,7 +91,7 @@ jobs:
           }
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               for key, value in values.items():
-                  out.write(f"{key}={value}\\n")
+                  out.write(f"{key}={value}\n")
           print(f"Verified package={values['package_name']} version={values['version_name']} code={values['version_code']}")
           PY
 
@@ -152,7 +152,7 @@ jobs:
           if result.get("code") != "OK" or not result.get("body", {}).get("jwe"):
               raise SystemExit("RuStore authorization failed: " + json.dumps({k:v for k,v in result.items() if k != "body"}))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write("public_token=" + result["body"]["jwe"] + "\\n")
+              out.write("public_token=" + result["body"]["jwe"] + "\n")
           print("RuStore API authorization successful; token is valid for 900 seconds.")
           PY
 
@@ -191,7 +191,7 @@ jobs:
           if not version_id:
               raise SystemExit("RuStore did not return versionId: " + json.dumps(result, ensure_ascii=False))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"version_id={version_id}\\n")
+              out.write(f"version_id={version_id}\n")
           print(f"Created RuStore draft version ID: {version_id}")
           PY
 
