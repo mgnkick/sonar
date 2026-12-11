@@ -95,15 +95,22 @@ jobs:
           print(f"Verified package={values['package_name']} version={values['version_name']} code={values['version_code']}")
           PY
 
-      - name: Install trusted CA certificates
+      - name: Install RuStore trusted CA certificates
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y ca-certificates
+          sudo apt-get install -y ca-certificates curl
+          sudo curl --fail --silent --show-error --location \
+            "https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt" \
+            --output /usr/local/share/ca-certificates/russian_trusted_root_ca.crt
+          sudo curl --fail --silent --show-error --location \
+            "https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt" \
+            --output /usr/local/share/ca-certificates/russian_trusted_sub_ca.crt
           sudo update-ca-certificates
+          grep -q "Russian Trusted" /etc/ssl/certs/ca-certificates.crt
 
       - name: Install RuStore signing dependency
-        run: python3 -m pip install --disable-pip-version-check cryptography certifi
+        run: python3 -m pip install --disable-pip-version-check cryptography
 
       - name: Obtain RuStore API token
         id: rustore
@@ -113,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64, datetime, json, os, ssl, urllib.request, certifi
+          import base64, datetime, json, os, ssl, urllib.request
           from cryptography.hazmat.primitives import hashes, serialization
           from cryptography.hazmat.primitives.asymmetric import padding
 
@@ -134,7 +141,7 @@ jobs:
               headers={"Content-Type": "application/json"},
               method="POST",
           )
-          ssl_context = ssl.create_default_context(cafile=certifi.where())
+          ssl_context = ssl.create_default_context(cafile='/etc/ssl/certs/ca-certificates.crt')
           with urllib.request.urlopen(request, timeout=30, context=ssl_context) as response:
               result = json.loads(response.read().decode("utf-8"))
           if result.get("code") != "OK" or not result.get("body", {}).get("jwe"):
