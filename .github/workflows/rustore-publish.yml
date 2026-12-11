@@ -1,10 +1,26 @@
 name: WiFi Sonar — RuStore Release
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - "gradle/**"
+      - "build.gradle*"
+      - "settings.gradle*"
+      - "gradle.properties"
+      - "gradlew"
+      - ".github/workflows/rustore-publish.yml"
   workflow_dispatch:
     inputs:
+      whats_new:
+        description: "Что нового в версии (будет показано в RuStore)"
+        required: true
+        type: string
+        default: "Улучшена стабильность и исправлены ошибки."
       submit_for_moderation:
-        description: "После загрузки APK отправить черновик на модерацию"
+        description: "После загрузки APK автоматически отправить версию на модерацию"
         required: true
         type: boolean
         default: false
@@ -84,6 +100,8 @@ jobs:
           version_code = re.search(r'versionCode\s*=\s*(\d+)', gradle)
           if not all((package, version_name, version_code)):
               raise SystemExit("Cannot read applicationId/versionName/versionCode from Gradle")
+          if package.group(1) != "com.mgnkick.wifisonar":
+              raise SystemExit("Unexpected applicationId; refusing to publish a different app")
           values = {
               "package_name": package.group(1),
               "version_name": version_name.group(1),
@@ -162,13 +180,14 @@ jobs:
           PUBLIC_TOKEN: ${{ steps.rustore.outputs.public_token }}
           PACKAGE_NAME: ${{ steps.app.outputs.package_name }}
           VERSION_NAME: ${{ steps.app.outputs.version_name }}
+          WHATS_NEW: ${{ inputs.whats_new || 'Улучшена стабильность и исправлены ошибки.' }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error
           payload = {
               "appName": "WiFi Sonar " + os.environ["VERSION_NAME"],
-              "whatsNew": "Обновление WiFi Sonar. Подробности изменений — в журнале версии.",
+              "whatsNew": os.environ["WHATS_NEW"],
               "publishType": "MANUAL"
           }
           request = urllib.request.Request(
