@@ -1,6 +1,17 @@
 name: WiFi Sonar — RuStore Release
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - "gradle/**"
+      - "build.gradle*"
+      - "settings.gradle*"
+      - "gradle.properties"
+      - "gradlew"
+      - ".github/workflows/rustore-publish.yml"
   workflow_dispatch:
     inputs:
       whats_new:
@@ -169,7 +180,7 @@ jobs:
           PUBLIC_TOKEN: ${{ steps.rustore.outputs.public_token }}
           PACKAGE_NAME: ${{ steps.app.outputs.package_name }}
           VERSION_NAME: ${{ steps.app.outputs.version_name }}
-          WHATS_NEW: ${{ inputs.whats_new }}
+          WHATS_NEW: ${{ inputs.whats_new || 'Улучшена стабильность и исправлены ошибки.' }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
