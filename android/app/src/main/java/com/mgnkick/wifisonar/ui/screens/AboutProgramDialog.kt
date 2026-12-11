@@ -7,10 +7,6 @@ import com.mgnkick.wifisonar.BuildConfig
 
 import android.content.Intent
 import android.net.Uri
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,7 +33,6 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AboutProgramDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val copiedCardMessage = appUiText("Номер карты скопирован", LocalAppLanguage.current)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -73,16 +68,6 @@ fun AboutProgramDialog(onDismiss: () -> Unit) {
                 AboutFeature("Карта", "План помещения, фигуры, подписи и замеры сигнала.")
                 AboutFeature("История и резервные копии", "История подключений и открытых сетей; перенос данных через резервную копию.")
                 Text("Контакты и поддержка", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                ContactEntry(
-                    title = "Сбербанк · рубли",
-                    value = CARD_NUMBER,
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Номер карты", CARD_NUMBER))
-                        Toast.makeText(context, copiedCardMessage, Toast.LENGTH_SHORT).show()
-                    },
-                    trailingIcon = true
-                )
                 ContactEntry("Telegram", "@mgnkick") {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TELEGRAM_URL))) }
                 }
@@ -108,10 +93,9 @@ fun AboutProgramDialog(onDismiss: () -> Unit) {
 private const val PROJECT_URL = "https://wifisonar.ru/#about"
 private const val TELEGRAM_URL = "https://t.me/mgnkick"
 private const val TELEGRAM_CHANNEL_URL = "https://t.me/wifisonar"
-private const val CARD_NUMBER = "5336 6903 0435 1846"
 
 @Composable
-private fun ContactEntry(title: String, value: String, trailingIcon: Boolean = false, onClick: () -> Unit) {
+private fun ContactEntry(title: String, value: String, onClick: () -> Unit) {
     androidx.compose.material3.Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
@@ -125,7 +109,6 @@ private fun ContactEntry(title: String, value: String, trailingIcon: Boolean = f
                 Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             }
-            if (trailingIcon) Icon(Icons.Default.ContentCopy, contentDescription = "Скопировать номер карты", tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
