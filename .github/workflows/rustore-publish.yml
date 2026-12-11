@@ -11,7 +11,6 @@ on:
       - "settings.gradle*"
       - "gradle.properties"
       - "gradlew"
-      - ".github/workflows/rustore-publish.yml"
   workflow_dispatch:
     inputs:
       whats_new:
@@ -23,7 +22,12 @@ on:
         description: "После загрузки APK автоматически отправить версию на модерацию"
         required: true
         type: boolean
-        default: false
+        default: true
+      existing_version_id:
+        description: "ID уже созданного черновика RuStore (пусто — создать новый)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -169,13 +173,16 @@ jobs:
               result = json.loads(response.read().decode("utf-8"))
           if result.get("code") != "OK" or not result.get("body", {}).get("jwe"):
               raise SystemExit("RuStore authorization failed: " + json.dumps({k:v for k,v in result.items() if k != "body"}))
+          token = result["body"]["jwe"]
+          print("::add-mask::" + token)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write("public_token=" + result["body"]["jwe"] + "\n")
+              out.write("public_token=" + token + "\n")
           print("RuStore API authorization successful; token is valid for 900 seconds.")
           PY
 
       - name: Create RuStore draft
         id: draft
+        if: inputs.existing_version_id == ''
         env:
           PUBLIC_TOKEN: ${{ steps.rustore.outputs.public_token }}
           PACKAGE_NAME: ${{ steps.app.outputs.package_name }}
@@ -214,11 +221,26 @@ jobs:
           print(f"Created RuStore draft version ID: {version_id}")
           PY
 
+      - name: Resolve RuStore version ID
+        id: target
+        env:
+          EXISTING_VERSION_ID: ${{ inputs.existing_version_id }}
+          CREATED_VERSION_ID: ${{ steps.target.outputs.version_id }}
+        run: |
+          set -euo pipefail
+          VERSION_ID="${EXISTING_VERSION_ID:-$CREATED_VERSION_ID}"
+          if [ -z "$VERSION_ID" ]; then
+            echo "::error::No RuStore version ID was provided or created."
+            exit 1
+          fi
+          echo "version_id=$VERSION_ID" >> "$GITHUB_OUTPUT"
+          echo "Target RuStore version: $VERSION_ID"
+
       - name: Upload signed APK to RuStore draft
         env:
           PUBLIC_TOKEN: ${{ steps.rustore.outputs.public_token }}
           PACKAGE_NAME: ${{ steps.app.outputs.package_name }}
-          VERSION_ID: ${{ steps.draft.outputs.version_id }}
+          VERSION_ID: ${{ steps.target.outputs.version_id }}
         run: |
           set -euo pipefail
           curl --fail-with-body --silent --show-error --location \
@@ -228,8 +250,8 @@ jobs:
             --form "file=@android/app/build/outputs/apk/release/app-release.apk"
           echo "Signed APK uploaded to RuStore draft."
 
-      - name: Optionally submit draft for moderation
-        if: inputs.submit_for_moderation == true
+      - name: Submit version for moderation
+        if: github.event_name == 'push' || inputs.submit_for_moderation == true
         env:
           PUBLIC_TOKEN: ${{ steps.rustore.outputs.public_token }}
           PACKAGE_NAME: ${{ steps.app.outputs.package_name }}
