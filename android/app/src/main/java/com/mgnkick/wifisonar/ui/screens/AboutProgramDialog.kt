@@ -1,8 +1,6 @@
 package com.mgnkick.wifisonar.ui.screens
 
 import com.mgnkick.wifisonar.ui.components.Text
-import com.mgnkick.wifisonar.ui.components.LocalAppLanguage
-import com.mgnkick.wifisonar.ui.components.appUiText
 import com.mgnkick.wifisonar.BuildConfig
 
 import android.content.Intent
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
